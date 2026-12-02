@@ -34,6 +34,7 @@ class PositionLedger(context: Context) {
         trackId: Int,
         positionMs: Long,
         state: String,
+        syncNow: Boolean = state != ProgressSyncWorker.STATE_PLAYING,
     ) {
         scope.launch {
             // One primary-key read, local and never network, so a finish the outbox hasn't
@@ -60,7 +61,7 @@ class PositionLedger(context: Context) {
             if (state != ProgressSyncWorker.STATE_PLAYING) {
                 markFinishedIfJustCrossed(bookId, trackId, positionMs, previous)
             }
-            ProgressSyncWorker.enqueue(appContext, state)
+            ProgressSyncWorker.enqueue(appContext, state, syncNow)
         }
     }
 

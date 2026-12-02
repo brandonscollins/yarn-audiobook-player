@@ -1,8 +1,20 @@
 # Next steps
 
-Current state: **v1.11, working and in daily use.** P0 was verified on a real
+Current state: **v1.12, working and in daily use.** P0 was verified on a real
 phone against the real Plex server; the batches below shipped on top of it.
-Build with `./gradlew assembleDebug` → `app/build/outputs/apk/debug/yarn-1.11-debug.apk`.
+Build with `./gradlew assembleDebug` → `app/build/outputs/apk/debug/yarn-1.12-debug.apk`.
+
+## Shipped (2026-12-02) — v1.12: Plex progress sync every 2 minutes, not every 10 seconds
+
+A phone battery check found Yarn starting ~2,450 background jobs in 58 hours:
+every 10-second position save also ran a network job to Plex, waking the radio.
+The phone-side save is unchanged (still every 10s, still the crash protection).
+Plex now hears right away on pause, stop, chapter change and finish, and at most
+every 2 minutes during unbroken listening (30s skips during play included).
+After a Plex outage, the retry wait can stretch past 2 minutes until the next
+pause. Chosen over a player-side timeline
+sender (more code in the player for little extra gain) and pause-only sync
+(Plex could lag hours on a long listen).
 
 ## Shipped (2026-11-25) — v1.11: auto-play next book, long-press download, no empty player
 
