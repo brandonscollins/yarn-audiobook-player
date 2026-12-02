@@ -89,14 +89,23 @@ class ProgressSyncWorker(
         const val STATE_STOPPED = "stopped"
         private const val UNIQUE_WORK = "progress_sync"
 
+        /** Longest Plex may lag behind the phone during unbroken listening (Brandon, 2026-12-02). */
+        private const val PLAYING_SYNC_DELAY_MS = 2 * 60_000L
+
         /**
-         * Unique work with REPLACE debounces the ledger's ~10s tick into a single pending job — the
-         * worker drains every unsynced row anyway, and the finished verdict rides on the row rather
-         * than in this input data, so a replaced job loses nothing.
+         * One unique job drains every unsynced row, so the latest position always rides along.
+         *
+         * [syncNow] (pause, stop, chapter change, finish): REPLACE with no delay, so Plex hears
+         * right away. Otherwise (the ~10s playing tick): KEEP a job delayed by
+         * [PLAYING_SYNC_DELAY_MS], so ticks join the pending job instead of each starting its own.
+         * REPLACE on every tick used to run a network job every 10s, waking the radio each time.
+         * The finished verdict rides on the row, not this input data, so a kept or replaced job
+         * loses nothing.
          */
         fun enqueue(
             context: Context,
             state: String = STATE_PAUSED,
+            syncNow: Boolean = state != STATE_PLAYING,
         ) {
             val request =
                 OneTimeWorkRequestBuilder<ProgressSyncWorker>()
@@ -105,9 +114,10 @@ class ProgressSyncWorker(
                     )
                     .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
                     .setInputData(workDataOf(KEY_STATE to state))
+                    .apply { if (!syncNow) setInitialDelay(PLAYING_SYNC_DELAY_MS, TimeUnit.MILLISECONDS) }
                     .build()
-            WorkManager.getInstance(context)
-                .enqueueUniqueWork(UNIQUE_WORK, ExistingWorkPolicy.REPLACE, request)
+            val policy = if (syncNow) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP
+            WorkManager.getInstance(context).enqueueUniqueWork(UNIQUE_WORK, policy, request)
         }
     }
 }

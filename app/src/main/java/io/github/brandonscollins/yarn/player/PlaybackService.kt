@@ -211,11 +211,14 @@ class PlaybackService : MediaLibraryService() {
      * Captures the position synchronously on the player thread and hands it to [PositionLedger],
      * which writes Room before anything else and never waits on the network.
      */
-    private fun writeLedger(state: String) {
+    private fun writeLedger(
+        state: String,
+        syncNow: Boolean = state != ProgressSyncWorker.STATE_PLAYING,
+    ) {
         val item = player.currentMediaItem ?: return
         val bookId = currentBookId() ?: return
         val trackId = item.mediaId.toIntOrNull() ?: return
-        ledger.record(bookId, trackId, player.currentPosition.coerceAtLeast(0), state)
+        ledger.record(bookId, trackId, player.currentPosition.coerceAtLeast(0), state, syncNow)
     }
 
     private fun currentBookId(): Int? = player.currentMediaItem?.mediaMetadata?.extras?.getInt(EXTRA_BOOK_ID)
@@ -500,12 +503,14 @@ class PlaybackService : MediaLibraryService() {
             // which onUpdateNotification can hold in the foreground through the countdown.
             player.pauseAtEndOfMediaItems = !player.hasNextMediaItem()
             // Ledger trigger: track transition. The new item's position is the resume point now.
+            // Chapter changes reach Plex right away even mid-play, not on the 2-minute playing delay.
             writeLedger(
                 if (player.isPlaying) {
                     ProgressSyncWorker.STATE_PLAYING
                 } else {
                     ProgressSyncWorker.STATE_PAUSED
                 },
+                syncNow = true,
             )
         }
 
@@ -518,7 +523,8 @@ class PlaybackService : MediaLibraryService() {
             if (reason == Player.DISCONTINUITY_REASON_SEEK) {
                 // Scrubbing back during the countdown means "not yet".
                 cancelAutoAdvance()
-                writeLedger(ProgressSyncWorker.STATE_PAUSED)
+                // Mid-play skips ride the 2-minute playing sync, not one Plex job per 30s tap.
+                writeLedger(ProgressSyncWorker.STATE_PAUSED, syncNow = !player.isPlaying)
             }
         }
 
