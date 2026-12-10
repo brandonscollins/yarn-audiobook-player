@@ -305,7 +305,10 @@ class PlaybackService : MediaLibraryService() {
         // The token is refreshed too: plex.tv can hand out a new server token when the server's
         // address changes, and the one baked in when the book was opened then stops working.
         val token = plexPrefs.serverToken.ifEmpty { plexPrefs.accountToken }
-        val builder = uri.buildUpon().scheme(baseUri.scheme).authority(baseUri.authority).clearQuery()
+        // encodedAuthority, not authority: the plain setter escapes the ':' before the port, so
+        // "host:13853" became one long host name that no DNS knows. That was the streaming bug.
+        val builder =
+            uri.buildUpon().scheme(baseUri.scheme).encodedAuthority(baseUri.encodedAuthority).clearQuery()
         uri.queryParameterNames.filter { it != PLEX_TOKEN_PARAM }.forEach { name ->
             uri.getQueryParameters(name).forEach { builder.appendQueryParameter(name, it) }
         }
@@ -826,6 +829,18 @@ private class SkipAsSeekPlayer(player: Player) : ForwardingPlayer(player) {
 
     override fun isCommandAvailable(command: Int): Boolean =
         (command in skipCommands && currentMediaItem != null) || super.isCommandAvailable(command)
+
+    /**
+     * After a failed load the player sits idle with the error, and a bare play() does nothing.
+     * Every Play (app, notification, headset, car) reloads first, so pressing Play is a retry.
+     */
+    override fun play() {
+        if (playbackState == Player.STATE_IDLE && currentMediaItem != null) {
+            StreamState.error.value = null
+            prepare()
+        }
+        super.play()
+    }
 
     override fun seekToNext() = seekWithinBook(SEEK_STEP_MS)
 
