@@ -48,12 +48,20 @@ class DownloadWorker(
 
         val prefs = PlexGraph.prefs(applicationContext)
         val db = PlexGraph.db(applicationContext)
-        if (prefs.chosenServerUri.isEmpty()) return Result.retry()
-        if (!PlexGraph.connections(applicationContext).ensureConnected()) return Result.retry()
+        val connected =
+            prefs.chosenServerUri.isNotEmpty() &&
+                try {
+                    PlexGraph.connections(applicationContext).ensureConnected()
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (_: Exception) {
+                    false
+                }
+        if (!connected) return retryOrFail(NO_SERVER_MESSAGE)
 
-        val book = db.bookDao().getBook(bookId).first() ?: return Result.failure()
+        val book = db.bookDao().getBook(bookId).first() ?: return Result.failure(errorData("This book is no longer in your library."))
         val tracks = db.trackDao().getTracksForBook(bookId).first()
-        if (tracks.isEmpty()) return Result.failure()
+        if (tracks.isEmpty()) return retryOrFail("Couldn't get this book's file list from Plex.")
         val resolver = applicationContext.contentResolver
         val token = prefs.serverToken.ifEmpty { prefs.accountToken }
 
@@ -61,23 +69,59 @@ class DownloadWorker(
             tracks.forEachIndexed { done, track ->
                 // On S+ a retry that starts from the background may not be allowed to go
                 // foreground; the download still runs, just without the notification.
-                runCatching { setForeground(foregroundInfo(book.title, done, tracks.size)) }
+                runCatching { setForeground(foregroundInfo(book.title, done, tracks.size, 0f)) }
                 if (track.isCached && track.localUri != null &&
                     localUriResolves(resolver, track.localUri)
                 ) {
                     return@forEachIndexed // Already downloaded (resume after retry/cancel).
                 }
+                reportProgress(book.title, done, tracks.size, 0f)
                 val url = "${prefs.chosenServerUri}${track.partKey}?download=1&X-Plex-Token=$token"
-                val uri = downloadTrack(resolver, url, book.title, track)
+                val uri =
+                    downloadTrack(resolver, url, book.title, track) { fraction ->
+                        reportProgress(book.title, done, tracks.size, fraction)
+                    }
                 db.trackDao().markDownloaded(track.id, uri.toString())
+                landedThisRun++
             }
             db.bookDao().setCached(bookId, true)
             Result.success()
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (t: Throwable) {
-            Result.retry() // Completed tracks stay cached; the next run skips them.
+            val message = downloadErrorMessage(t)
+            when {
+                // Retrying can't fix a full phone or a refused sign-in.
+                message == OUT_OF_SPACE_MESSAGE || t.message == "HTTP 401" || t.message == "HTTP 403" ->
+                    Result.failure(errorData(message))
+                // Completed tracks stay cached and the next run skips them, so a run that landed
+                // a file doesn't use up a try: a flaky link still finishes a long book.
+                landedThisRun > 0 -> Result.retry()
+                else -> retryOrFail(message)
+            }
         }
+    }
+
+    private var landedThisRun = 0
+
+    /** A few quiet retries (WorkManager waits longer each time), then a failure the menus can show. */
+    private fun retryOrFail(message: String): Result =
+        if (runAttemptCount + 1 < MAX_ATTEMPTS) Result.retry() else Result.failure(errorData(message))
+
+    private var lastPercent = -1
+
+    /** Whole-book percent to the screens and the notification, at most once per percent. */
+    private suspend fun reportProgress(
+        bookTitle: String,
+        done: Int,
+        total: Int,
+        trackFraction: Float,
+    ) {
+        val percent = (((done + trackFraction) / total) * 100).toInt().coerceIn(0, 100)
+        if (percent == lastPercent) return
+        lastPercent = percent
+        setProgress(workDataOf(KEY_PERCENT to percent))
+        runCatching { setForeground(foregroundInfo(bookTitle, done, total, trackFraction)) }
     }
 
     /** Streams one track into a pending MediaStore row and returns its `content://` URI. */
@@ -86,6 +130,7 @@ class DownloadWorker(
         url: String,
         bookTitle: String,
         track: Track,
+        onProgress: suspend (Float) -> Unit,
     ): Uri =
         withContext(Dispatchers.IO) {
             val values =
@@ -107,8 +152,19 @@ class DownloadWorker(
                 client.newCall(Request.Builder().url(url).build()).execute().use { response ->
                     if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
                     val body = response.body ?: throw IOException("Empty body")
+                    val length = body.contentLength()
                     resolver.openOutputStream(uri)?.use { out ->
-                        body.byteStream().copyTo(out)
+                        body.byteStream().use { input ->
+                            val buffer = ByteArray(64 * 1024)
+                            var copied = 0L
+                            while (true) {
+                                val read = input.read(buffer)
+                                if (read < 0) break
+                                out.write(buffer, 0, read)
+                                copied += read
+                                if (length > 0) onProgress(copied.toFloat() / length)
+                            }
+                        }
                     } ?: throw IOException("Cannot open $uri for writing")
                 }
                 resolver.update(
@@ -128,7 +184,9 @@ class DownloadWorker(
         bookTitle: String,
         done: Int,
         total: Int,
+        trackFraction: Float,
     ): ForegroundInfo {
+        val percent = (((done + trackFraction) / total) * 100).toInt().coerceIn(0, 100)
         val manager =
             applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         manager.createNotificationChannel(
@@ -138,8 +196,9 @@ class DownloadWorker(
             NotificationCompat.Builder(applicationContext, CHANNEL_ID)
                 .setSmallIcon(android.R.drawable.stat_sys_download)
                 .setContentTitle("Downloading $bookTitle")
-                .setContentText("Track ${done + 1} of $total")
-                .setProgress(total, done, false)
+                .setContentText("$percent% · file ${done + 1} of $total")
+                .setProgress(100, percent, false)
+                .setOnlyAlertOnce(true)
                 .setOngoing(true)
                 .build()
         return ForegroundInfo(
@@ -151,6 +210,31 @@ class DownloadWorker(
 
     companion object {
         private const val KEY_BOOK_ID = "book_id"
+        const val KEY_PERCENT = "percent"
+        const val KEY_ERROR = "error"
+
+        /** Tries in all (first run included) before the download stops and says why. */
+        private const val MAX_ATTEMPTS = 5
+
+        private const val NO_SERVER_MESSAGE =
+            "Couldn't reach your Plex server. Check your connection, or the server may be off."
+
+        private const val OUT_OF_SPACE_MESSAGE = "The phone is out of storage space."
+
+        private fun errorData(message: String) = workDataOf(KEY_ERROR to message)
+
+        private fun downloadErrorMessage(t: Throwable): String {
+            val status = t.message?.removePrefix("HTTP ")?.toIntOrNull()
+            return when {
+                status == 401 || status == 403 -> "Plex turned down the sign-in (HTTP $status). Try signing in again."
+                status != null -> "The Plex server answered with an error (HTTP $status)."
+                t is java.net.SocketTimeoutException || t is java.net.UnknownHostException ||
+                    t is java.net.ConnectException -> NO_SERVER_MESSAGE
+                t is IOException && t.message?.contains("ENOSPC") == true -> OUT_OF_SPACE_MESSAGE
+                t is IOException -> "The connection dropped partway through."
+                else -> "Download failed (${t.javaClass.simpleName})."
+            }
+        }
         private const val CHANNEL_ID = "downloads"
         private const val NOTIFICATION_ID = 41
 

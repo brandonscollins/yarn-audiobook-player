@@ -45,6 +45,7 @@ import io.github.brandonscollins.yarn.ui.player.AutoAdvanceBar
 import io.github.brandonscollins.yarn.ui.player.MiniPlayerBar
 import io.github.brandonscollins.yarn.ui.player.PlayerScreen
 import io.github.brandonscollins.yarn.ui.player.PlayerViewModel
+import io.github.brandonscollins.yarn.ui.player.StreamErrorBar
 import io.github.brandonscollins.yarn.ui.settings.SettingsScreen
 
 /**
@@ -93,6 +94,7 @@ fun YarnApp(startDestination: String) {
     val currentRoute = navController.currentBackStackEntryAsState().value?.destination?.route
     val bookIdPlaying by playerViewModel.controller.bookId.collectAsState()
     val autoAdvance by AutoAdvanceState.pending.collectAsState()
+    val streamError by playerViewModel.controller.streamError.collectAsState()
 
     val showMiniPlayer =
         bookIdPlaying != null &&
@@ -116,6 +118,13 @@ fun YarnApp(startDestination: String) {
     Scaffold(
         bottomBar = {
             Column {
+                streamError?.let {
+                    StreamErrorBar(
+                        message = it,
+                        onRetry = playerViewModel.controller::retryStream,
+                        onDismiss = playerViewModel.controller::dismissStreamError,
+                    )
+                }
                 autoAdvance?.let { AutoAdvanceBar(it) }
                 if (showMiniPlayer) {
                     MiniPlayerBar(

@@ -72,6 +72,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import androidx.compose.material3.CircularProgressIndicator
+import io.github.brandonscollins.yarn.ui.common.DownloadStatus
 import io.github.brandonscollins.yarn.data.download.DownloadState
 import io.github.brandonscollins.yarn.data.download.Downloads
 import io.github.brandonscollins.yarn.data.local.upNextFlow
@@ -111,6 +113,7 @@ fun PlayerScreen(
     val trackIndex by controller.trackIndex.collectAsState()
     val positionMs by controller.positionMs.collectAsState()
     val isPlaying by controller.isPlaying.collectAsState()
+    val isBuffering by controller.isBuffering.collectAsState()
     val speed by controller.speed.collectAsState()
     val durationMs by controller.durationMs.collectAsState()
     val sleepRemainingMs by controller.sleepRemainingMs.collectAsState()
@@ -277,6 +280,11 @@ fun PlayerScreen(
                     )
                 }
             }
+            DownloadStatus(
+                state = downloadState,
+                onRetry = { bookId?.let { Downloads.start(context, it) } },
+                modifier = Modifier.padding(top = 12.dp),
+            )
         }
 
         val scrubber: @Composable () -> Unit = {
@@ -333,16 +341,28 @@ fun PlayerScreen(
                         modifier = Modifier.weight(1f).fillMaxHeight(),
                     )
                     Surface(
-                        onClick = { if (isPlaying) controller.pause() else controller.play() },
+                        onClick = { if (isPlaying || isBuffering) controller.pause() else controller.play() },
                         shape = MaterialTheme.shapes.extraLarge,
                         color = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary,
                         modifier = Modifier.weight(1.25f).fillMaxHeight(),
                     ) {
                         Box(contentAlignment = Alignment.Center) {
+                            // Play was pressed but no audio yet: show it's working, not ignored.
+                            if (isBuffering) {
+                                CircularProgressIndicator(
+                                    color = MaterialTheme.colorScheme.onPrimary,
+                                    modifier = Modifier.size(72.dp),
+                                )
+                            }
                             Icon(
-                                if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                                contentDescription = if (isPlaying) "Pause" else "Play",
+                                if (isPlaying || isBuffering) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                contentDescription =
+                                    when {
+                                        isBuffering -> "Connecting, tap to stop"
+                                        isPlaying -> "Pause"
+                                        else -> "Play"
+                                    },
                                 modifier = Modifier.size(56.dp),
                             )
                         }

@@ -48,6 +48,7 @@ import coil.compose.AsyncImage
 import io.github.brandonscollins.yarn.data.plex.PlexGraph
 import io.github.brandonscollins.yarn.ui.common.DownloadMenuItem
 import io.github.brandonscollins.yarn.ui.common.DownloadProgress
+import io.github.brandonscollins.yarn.ui.common.DownloadStatus
 import io.github.brandonscollins.yarn.ui.common.formatDuration
 import io.github.brandonscollins.yarn.ui.common.thumbUri
 import io.github.brandonscollins.yarn.ui.player.PlayerViewModel
@@ -171,6 +172,11 @@ fun BookDetailScreen(
                             style = MaterialTheme.typography.titleMedium,
                         )
                     }
+                    DownloadStatus(
+                        state = download,
+                        onRetry = viewModel::download,
+                        modifier = Modifier.padding(top = 12.dp),
+                    )
                     Spacer(modifier = Modifier.height(16.dp))
                     Text(
                         "TRACKS",

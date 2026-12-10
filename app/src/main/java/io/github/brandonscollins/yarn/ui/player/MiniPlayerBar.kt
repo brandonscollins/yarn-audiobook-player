@@ -150,3 +150,32 @@ fun AutoAdvanceBar(pending: PendingNext) {
         }
     }
 }
+
+/**
+ * Why the book won't play, with Keep trying and Dismiss. Shown on every screen like
+ * [AutoAdvanceBar], because a failed start can leave you anywhere in the app.
+ */
+@Composable
+fun StreamErrorBar(
+    message: String,
+    onRetry: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.errorContainer,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 4.dp)) {
+            Text(
+                message,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+                modifier = Modifier.padding(end = 8.dp),
+            )
+            Row(modifier = Modifier.align(Alignment.End)) {
+                TextButton(onClick = onDismiss) { Text("Dismiss") }
+                TextButton(onClick = onRetry) { Text("Keep trying") }
+            }
+        }
+    }
+}
