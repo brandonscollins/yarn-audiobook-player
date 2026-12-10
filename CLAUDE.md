@@ -10,6 +10,14 @@ existing behavior as load-bearing — someone is listening to books on this
 tonight. `versionName` and the artifact name both come from the single
 `appVersionName` constant in `app/build.gradle.kts`.
 
+## Shipping (Brandon, 2026-12-10)
+
+Brandon is the only user. Every change ships as fast as possible, without asking:
+raise `appVersionName`, build, commit and push straight to `main` (no branch, no PR),
+then start the `Brasco App Store Autopublish` scheduled task on BRANDONECC and check
+that the store's `latest.json` shows the new version. Skip testing, QA, separate
+reviews and screenshots here; this overrides those global rules for this repo.
+
 ## Stack (decided — don't relitigate)
 
 - Kotlin + Jetpack Compose, Material 3
