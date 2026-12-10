@@ -227,6 +227,7 @@ class DownloadWorker(
             val status = t.message?.removePrefix("HTTP ")?.toIntOrNull()
             return when {
                 status == 401 || status == 403 -> "Plex turned down the sign-in (HTTP $status). Try signing in again."
+                status == 404 -> io.github.brandonscollins.yarn.player.FILE_MISSING_ON_SERVER_MESSAGE
                 status != null -> "The Plex server answered with an error (HTTP $status)."
                 t is java.net.SocketTimeoutException || t is java.net.UnknownHostException ||
                     t is java.net.ConnectException -> NO_SERVER_MESSAGE
