@@ -20,6 +20,7 @@ import io.github.brandonscollins.yarn.data.plex.LibrarySyncRepo
 import io.github.brandonscollins.yarn.data.plex.PlexGraph
 import io.github.brandonscollins.yarn.settings.PlexPrefs
 import io.github.brandonscollins.yarn.work.localUriResolves
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -32,6 +33,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 const val SEEK_STEP_MS = 30_000L
+private const val NO_SERVER_MESSAGE =
+    "Couldn't reach your Plex server. Check your connection, or the server may be off."
 private const val POSITION_POLL_MS = 500L
 
 /**
@@ -71,6 +74,30 @@ class PlayerController(
     val durationMs: StateFlow<Long> = _durationMs.asStateFlow()
 
     val sleepRemainingMs: StateFlow<Long?> = SleepState.remainingMs
+
+    /** True while play is wanted but the audio hasn't arrived yet (connecting or buffering). */
+    private val _isBuffering = MutableStateFlow(false)
+    val isBuffering: StateFlow<Boolean> = _isBuffering.asStateFlow()
+
+    /** Why the book isn't playing, in plain words; null when nothing is wrong (yet). */
+    val streamError: StateFlow<String?> = StreamState.error
+
+    /** "Keep trying": with a queue, the service reconnects and resumes; without one, load again. */
+    fun retryStream() {
+        StreamState.error.value = null
+        val c = controller ?: return
+        if (c.mediaItemCount > 0) {
+            send(COMMAND_RETRY_STREAM, Bundle.EMPTY)
+        } else {
+            _lastBookId?.let { playBook(it) }
+        }
+    }
+
+    fun dismissStreamError() {
+        StreamState.error.value = null
+    }
+
+    private var _lastBookId: Int? = null
 
     /**
      * True once the service has answered and no [playBook] is still loading. Only then does a null
@@ -127,14 +154,27 @@ class PlayerController(
     }
 
     private suspend fun loadAndPlay(bookId: Int) {
+        _lastBookId = bookId
         // A fully downloaded book needs no server at all — don't make offline playback wait
         // out the connection race. Anything that will stream still races first (gotcha #3),
         // because those URIs are built from the chosen connection.
         val known = db.trackDao().getTracksForBook(bookId).first().map { verifiedLocal(bookId, it) }
         val allLocal = known.isNotEmpty() && known.all { it.isCached && it.localUri != null }
+        StreamState.error.value = null
         if (!allLocal) {
-            PlexGraph.connections(appContext).ensureConnected()
-            if (plexPrefs.chosenServerUri.isEmpty()) return
+            val connected =
+                try {
+                    PlexGraph.connections(appContext).ensureConnected()
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (_: Exception) {
+                    false
+                }
+            // A remembered address is still worth one try: the player's own reconnect takes over if it's dead.
+            if (!connected && plexPrefs.chosenServerUri.isEmpty()) {
+                StreamState.error.value = NO_SERVER_MESSAGE
+                return
+            }
         }
         // A book opened for the first time may still have its track sync in flight — without
         // this, tapping Play a beat too early was a silent no-op.
@@ -143,7 +183,10 @@ class PlayerController(
                 runCatching { syncRepo.syncTracks(bookId) }
                 db.trackDao().getTracksForBook(bookId).first()
             }
-        if (tracks.isEmpty()) return
+        if (tracks.isEmpty()) {
+            StreamState.error.value = "Couldn't load this book's files from Plex. Check your connection."
+            return
+        }
         // A "mark unplayed" tombstone (ledger.unplayedPending) still resolves correctly here:
         // its own position is (first track, 0) and markUnplayed already zeroed every track's
         // viewOffsetMs, so resumePoint has nothing further-ahead to prefer — the book starts
@@ -329,6 +372,7 @@ class PlayerController(
         _trackIndex.value = c.currentMediaItemIndex
         _positionMs.value = c.currentPosition.coerceAtLeast(0)
         _isPlaying.value = c.isPlaying
+        _isBuffering.value = c.playWhenReady && c.playbackState == Player.STATE_BUFFERING
         _speed.value = c.playbackParameters.speed
         _durationMs.value = c.duration.takeIf { it != C.TIME_UNSET } ?: 0L
     }

@@ -15,7 +15,9 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.ResolvingDataSource
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -71,6 +73,17 @@ const val KEY_EQ_BAND_LEVEL_MB = "yarn.eqBandLevelMb"
 
 /** Countdown plus a slow connection race and track sync, with room to spare. */
 private const val ADVANCE_WAKE_LOCK_MS = 60_000L
+
+private const val PLEX_TOKEN_PARAM = "X-Plex-Token"
+
+private const val STREAM_CONNECT_TIMEOUT_MS = 15_000
+private const val STREAM_READ_TIMEOUT_MS = 60_000
+
+/**
+ * ExoPlayer's own quiet retries of one request, with growing pauses, before it reports an error.
+ * With [MAX_STREAM_RECONNECTS] this puts a dead server's error card at about 4 minutes, not 13.
+ */
+private const val STREAM_LOAD_RETRIES = 3
 
 /** Insurance against process death: ledger tick while actively playing. */
 private const val LEDGER_TICK_MS = 10_000L
@@ -141,6 +154,9 @@ class PlaybackService : MediaLibraryService() {
      */
     private var reconnecting = false
 
+    /** Reconnect rounds since playback last worked; capped by [MAX_STREAM_RECONNECTS]. */
+    private var reconnectAttempts = 0
+
     override fun onCreate() {
         super.onCreate()
         prefs = PlayerPrefs(this)
@@ -149,13 +165,22 @@ class PlaybackService : MediaLibraryService() {
         connectionManager = PlexGraph.connections(this)
         db = PlexGraph.db(this)
         syncRepo = LibrarySyncRepo(plexPrefs, PlexGraph.api(this), db, this)
+        // ExoPlayer's default gives up after 8s without data; a relay to the server's house can
+        // take longer than that just to start sending a large file.
+        val httpFactory =
+            DefaultHttpDataSource.Factory()
+                .setConnectTimeoutMs(STREAM_CONNECT_TIMEOUT_MS)
+                .setReadTimeoutMs(STREAM_READ_TIMEOUT_MS)
         val resolvingFactory =
-            ResolvingDataSource.Factory(DefaultDataSource.Factory(this)) { dataSpec ->
+            ResolvingDataSource.Factory(DefaultDataSource.Factory(this, httpFactory)) { dataSpec ->
                 resolveStreamingUri(dataSpec)
             }
         player =
             ExoPlayer.Builder(this)
-                .setMediaSourceFactory(DefaultMediaSourceFactory(resolvingFactory))
+                .setMediaSourceFactory(
+                    DefaultMediaSourceFactory(resolvingFactory)
+                        .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(STREAM_LOAD_RETRIES)),
+                )
                 .setAudioAttributes(
                     AudioAttributes.Builder()
                         .setContentType(C.AUDIO_CONTENT_TYPE_SPEECH)
@@ -277,9 +302,15 @@ class PlaybackService : MediaLibraryService() {
         val base = plexPrefs.chosenServerUri
         if (base.isEmpty()) return dataSpec
         val baseUri = base.toUri()
-        return dataSpec.withUri(
-            uri.buildUpon().scheme(baseUri.scheme).authority(baseUri.authority).build(),
-        )
+        // The token is refreshed too: plex.tv can hand out a new server token when the server's
+        // address changes, and the one baked in when the book was opened then stops working.
+        val token = plexPrefs.serverToken.ifEmpty { plexPrefs.accountToken }
+        val builder = uri.buildUpon().scheme(baseUri.scheme).authority(baseUri.authority).clearQuery()
+        uri.queryParameterNames.filter { it != PLEX_TOKEN_PARAM }.forEach { name ->
+            uri.getQueryParameters(name).forEach { builder.appendQueryParameter(name, it) }
+        }
+        if (token.isNotEmpty()) builder.appendQueryParameter(PLEX_TOKEN_PARAM, token)
+        return dataSpec.withUri(builder.build())
     }
 
     /**
@@ -305,8 +336,18 @@ class PlaybackService : MediaLibraryService() {
                 // No setMediaItems/seekTo(0) — prepare() alone resumes from the current position.
                 player.prepare()
                 if (resumePlaying) player.play()
+            } else {
+                StreamState.error.value =
+                    "Couldn't reach your Plex server. Check your connection, or the server may be off."
             }
         }
+    }
+
+    /** "Keep trying" on the Player's error card: a fresh set of reconnect rounds. */
+    private fun retryStream() {
+        reconnectAttempts = 0
+        StreamState.error.value = null
+        triggerReconnect()
     }
 
     /**
@@ -454,6 +495,8 @@ class PlaybackService : MediaLibraryService() {
                 if (isPlaying) ProgressSyncWorker.STATE_PLAYING else ProgressSyncWorker.STATE_PAUSED,
             )
             if (isPlaying) {
+                reconnectAttempts = 0
+                StreamState.error.value = null
                 startLedgerTick()
             } else {
                 tickJob?.cancel()
@@ -493,6 +536,8 @@ class PlaybackService : MediaLibraryService() {
             // automatic roll into the next file) leaves the rewind rule alone.
             if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) {
                 queuePositioned = true
+                reconnectAttempts = 0
+                StreamState.error.value = null
                 // Something else was picked to play, so the countdown to the next book is moot.
                 cancelAutoAdvance()
                 advanceSuppressed = false
@@ -543,7 +588,14 @@ class PlaybackService : MediaLibraryService() {
             val isStreaming =
                 player.currentMediaItem?.localConfiguration?.uri?.scheme
                     ?.let { it == "http" || it == "https" } == true
-            if (isIoError && isStreaming) triggerReconnect()
+            if (isIoError && isStreaming && reconnectAttempts < MAX_STREAM_RECONNECTS) {
+                reconnectAttempts++
+                triggerReconnect()
+            } else {
+                // Out of rounds (or not something a reconnect fixes): say so instead of sitting
+                // silent. The card's "Keep trying" starts a fresh set of rounds.
+                StreamState.error.value = streamErrorMessage(error, isStreaming)
+            }
         }
     }
 
@@ -561,6 +613,7 @@ class PlaybackService : MediaLibraryService() {
                         .add(SessionCommand(COMMAND_SET_EQ_ENABLED, Bundle.EMPTY))
                         .add(SessionCommand(COMMAND_SET_EQ_PRESET, Bundle.EMPTY))
                         .add(SessionCommand(COMMAND_SET_EQ_BAND, Bundle.EMPTY))
+                        .add(SessionCommand(COMMAND_RETRY_STREAM, Bundle.EMPTY))
                         .build(),
                 )
                 .build()
@@ -604,6 +657,10 @@ class PlaybackService : MediaLibraryService() {
                         args.getInt(KEY_EQ_BAND),
                         args.getShort(KEY_EQ_BAND_LEVEL_MB),
                     )
+                    Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+                }
+                COMMAND_RETRY_STREAM -> {
+                    retryStream()
                     Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
                 }
                 else ->

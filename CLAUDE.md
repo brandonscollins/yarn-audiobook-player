@@ -1,16 +1,16 @@
-# Yarn — operating manual
+# Yarn â€” operating manual
 
 Personal Android audiobook client for Plex. One user (Brandon), sideloaded,
 GPL-3.0. Read PRD.md for scope, decisions.md for the ADR log, next_steps.md
 for current work.
 
-**State: v1.12, shipped and in daily use.** Downloads, chapters, Android Auto
+**State: v1.13, shipped and in daily use.** Downloads, chapters, Android Auto
 and self-update from the Brasco App Store (ADR-018) are in; see next_steps.md. Treat
-existing behavior as load-bearing — someone is listening to books on this
+existing behavior as load-bearing â€” someone is listening to books on this
 tonight. `versionName` and the artifact name both come from the single
 `appVersionName` constant in `app/build.gradle.kts`.
 
-## Stack (decided — don't relitigate)
+## Stack (decided â€” don't relitigate)
 
 - Kotlin + Jetpack Compose, Material 3
 - Media3: ExoPlayer + `MediaSessionService` (notification, bluetooth,
@@ -19,7 +19,7 @@ tonight. `versionName` and the artifact name both come from the single
   `Accept: application/json`
 - Room: library cache + position ledger + progress outbox
 - WorkManager: downloads, progress sync retry
-- Single module. No DI framework — constructor-passed dependencies. Add
+- Single module. No DI framework â€” constructor-passed dependencies. Add
   structure only when it hurts.
 
 ## Reference codebase
@@ -29,14 +29,14 @@ Plex layer is ~1,700 lines at
 `app/src/main/java/io/github/mattpvaughn/chronicle/data/sources/plex/`.
 Copy what's timeless (endpoint shapes, auth flow, model fields, gotcha
 workarounds); skip what's dated (Dagger, XML views, LiveData, Fetch2).
-Derived code is fine — this repo is GPL-3.0 for exactly that reason. Credit
+Derived code is fine â€” this repo is GPL-3.0 for exactly that reason. Credit
 in README stays.
 
-## Plex API gotchas (each cost Chronicle real pain — don't rediscover)
+## Plex API gotchas (each cost Chronicle real pain â€” don't rediscover)
 
 1. **Timeline progress updates silently no-op** unless a session was opened
    first via `POST /playQueues`.
-2. **Plex auto-marks items finished at 90%** — wrong for audiobooks with
+2. **Plex auto-marks items finished at 90%** â€” wrong for audiobooks with
    credits. Workaround: report `duration = actualDuration * 2` in timeline
    calls so the threshold never trips; mark finished explicitly via
    `/:/scrobble` when *we* decide the book is done.
@@ -63,10 +63,10 @@ change risks this invariant, it's wrong.
 ## Building on this Mac
 
 Headless toolchain, no Android Studio. `local.properties` (gitignored)
-points `sdk.dir` at the cmdline-tools SDK — regenerate it with the line
+points `sdk.dir` at the cmdline-tools SDK â€” regenerate it with the line
 below if missing.
 
-- JDK 17 via `brew install openjdk@17` (formula, not `--cask temurin@17` —
+- JDK 17 via `brew install openjdk@17` (formula, not `--cask temurin@17` â€”
   the cask's installer needs interactive sudo, which isn't available
   headless). `JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home`.
   Not symlinked into `/opt/homebrew/opt/openjdk` (keg-only); export
@@ -96,6 +96,6 @@ then `.\gradlew.bat assembleDebug assembleRelease --console=plain`.
 
 - GitHub: repo lives under **brandonscollins** (personal). On machines where
   the active gh account is edgewoodcommunitychurch:
-  `gh auth switch --user brandonscollins` → push → switch back.
+  `gh auth switch --user brandonscollins` â†’ push â†’ switch back.
 - Files/NAS: MP3s on Synology at Brandon's brother's house; Plex server on a
   Windows PC there, pointed at a mapped drive. Remote access via plex.tv.
