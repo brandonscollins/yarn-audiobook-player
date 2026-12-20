@@ -110,6 +110,7 @@ class PlayerController(
     /** Audio effects, owned by the service; see [EffectsState]. */
     val boostMb: StateFlow<Int> = EffectsState.boostMb
     val eqEnabled: StateFlow<Boolean> = EffectsState.eqEnabled
+    val levelerEnabled: StateFlow<Boolean> = EffectsState.levelerEnabled
     val eqPreset: StateFlow<Int> = EffectsState.eqPreset
     val eqBandLevels: StateFlow<ShortArray> = EffectsState.eqBandLevels
 
@@ -324,6 +325,9 @@ class PlayerController(
 
     fun setEqEnabled(enabled: Boolean) =
         send(COMMAND_SET_EQ_ENABLED, bundleOf(KEY_EQ_ENABLED to enabled))
+
+    fun setLevelerEnabled(enabled: Boolean) =
+        send(COMMAND_SET_LEVELER, bundleOf(KEY_LEVELER to enabled))
 
     /** Device preset by index into [EqBandInfo.presetNames], or [EQ_PRESET_CUSTOM]. */
     fun setEqPreset(index: Int) = send(COMMAND_SET_EQ_PRESET, bundleOf(KEY_EQ_PRESET to index))

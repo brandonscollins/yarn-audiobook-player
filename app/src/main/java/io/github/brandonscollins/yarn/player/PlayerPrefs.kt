@@ -63,6 +63,10 @@ class PlayerPrefs(context: Context) {
         get() = prefs.getBoolean(KEY_EQ_ENABLED, false)
         set(value) = prefs.edit().putBoolean(KEY_EQ_ENABLED, value).apply()
 
+    var levelerEnabled: Boolean
+        get() = prefs.getBoolean(KEY_LEVELER, false)
+        set(value) = prefs.edit().putBoolean(KEY_LEVELER, value).apply()
+
     /** Index into the device's preset list, or [EQ_PRESET_CUSTOM] for [eqBandLevels]. */
     var eqPreset: Int
         get() = prefs.getInt(KEY_EQ_PRESET, EQ_PRESET_CUSTOM)
@@ -84,6 +88,7 @@ class PlayerPrefs(context: Context) {
         const val KEY_DEFAULT_DURATION = "default_duration_min"
         const val KEY_BOOST_MB = "boost_mb"
         const val KEY_EQ_ENABLED = "eq_enabled"
+        const val KEY_LEVELER = "leveler_enabled"
         const val KEY_EQ_PRESET = "eq_preset"
         const val KEY_EQ_BANDS = "eq_band_levels"
     }

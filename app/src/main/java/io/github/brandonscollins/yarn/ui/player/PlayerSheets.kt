@@ -206,6 +206,7 @@ fun EqSheet(
 ) {
     val boostMb by controller.boostMb.collectAsState()
     val eqEnabled by controller.eqEnabled.collectAsState()
+    val levelerEnabled by controller.levelerEnabled.collectAsState()
     val eqPreset by controller.eqPreset.collectAsState()
     val bandLevels by controller.eqBandLevels.collectAsState()
     val bandInfo by controller.eqBandInfo.collectAsState()
@@ -235,6 +236,21 @@ fun EqSheet(
                 valueRange = 0f..MAX_BOOST_MB.toFloat(),
                 modifier = Modifier.fillMaxWidth(),
             )
+
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Voice leveling", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Lifts quiet parts, tames loud ones",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(checked = levelerEnabled, onCheckedChange = controller::setLevelerEnabled)
+            }
 
             HorizontalDivider(modifier = Modifier.padding(vertical = 20.dp))
 

@@ -1,5 +1,6 @@
 package io.github.brandonscollins.yarn.player
 
+import android.media.audiofx.DynamicsProcessing
 import android.media.audiofx.Equalizer
 import android.media.audiofx.LoudnessEnhancer
 import android.util.Log
@@ -56,6 +57,7 @@ data class EqBandInfo(
 object EffectsState {
     val boostMb = MutableStateFlow(0)
     val eqEnabled = MutableStateFlow(false)
+    val levelerEnabled = MutableStateFlow(false)
     val eqPreset = MutableStateFlow(EQ_PRESET_CUSTOM)
     val eqBandLevels = MutableStateFlow(ShortArray(0))
     val bandInfo = MutableStateFlow<EqBandInfo?>(null)
@@ -75,11 +77,13 @@ class AudioEffects(private val prefs: PlayerPrefs) {
     private var sessionId = SESSION_UNSET
     private var loudness: LoudnessEnhancer? = null
     private var eq: Equalizer? = null
+    private var leveler: DynamicsProcessing? = null
 
     init {
         // Seed the flows from prefs so the UI shows the persisted settings before anything attaches.
         EffectsState.boostMb.value = prefs.boostMb
         EffectsState.eqEnabled.value = prefs.eqEnabled
+        EffectsState.levelerEnabled.value = prefs.levelerEnabled
         EffectsState.eqPreset.value = prefs.eqPreset
         EffectsState.eqBandLevels.value = prefs.eqBandLevels
     }
@@ -93,13 +97,17 @@ class AudioEffects(private val prefs: PlayerPrefs) {
         loudness = quietly("LoudnessEnhancer(session)") { LoudnessEnhancer(newSessionId) }
         eq = quietly("Equalizer(session)") { Equalizer(0, newSessionId) }
         eq?.let { e -> readBandInfo(e)?.let { EffectsState.bandInfo.value = it } }
+        leveler = quietly("DynamicsProcessing(session)") { buildLeveler(newSessionId) }
         applyBoost()
         applyEq()
+        applyLeveler()
     }
 
     fun release() {
         quietly("loudness.release") { loudness?.release() }
         quietly("eq.release") { eq?.release() }
+        quietly("leveler.release") { leveler?.release() }
+        leveler = null
         loudness = null
         eq = null
         sessionId = SESSION_UNSET
@@ -119,6 +127,12 @@ class AudioEffects(private val prefs: PlayerPrefs) {
         prefs.eqEnabled = enabled
         EffectsState.eqEnabled.value = enabled
         applyEq()
+    }
+
+    fun setLevelerEnabled(enabled: Boolean) {
+        prefs.levelerEnabled = enabled
+        EffectsState.levelerEnabled.value = enabled
+        applyLeveler()
     }
 
     /** [index] < 0 means custom (keep the stored band levels). */
@@ -175,6 +189,11 @@ class AudioEffects(private val prefs: PlayerPrefs) {
         }
     }
 
+    private fun applyLeveler() {
+        val d = leveler ?: return
+        quietly("apply leveler") { d.enabled = prefs.levelerEnabled }
+    }
+
     private fun storeBandLevels(levels: ShortArray) {
         prefs.eqBandLevels = levels
         EffectsState.eqBandLevels.value = levels
@@ -198,6 +217,30 @@ class AudioEffects(private val prefs: PlayerPrefs) {
                     (0 until e.numberOfPresets.toInt()).map { e.getPresetName(it.toShort()) },
             )
         }
+}
+
+/**
+ * Voice leveling: a gentle compressor that lifts quiet passages, then a limiter that caps loud
+ * ones. Tuned for speech: above -30 dB the level is squeezed 3:1, +6 dB of make-up gain brings
+ * the quiet parts up, and the limiter keeps anything from passing -1 dB.
+ */
+private fun buildLeveler(sessionId: Int): DynamicsProcessing {
+    val config =
+        DynamicsProcessing.Config.Builder(
+            DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION,
+            2, // channels
+            false, 0, // pre-EQ off
+            true, 1, // one compressor band covering the whole spectrum
+            false, 0, // post-EQ off
+            true, // limiter on
+        ).build()
+    // enabled, cutoffHz, attackMs, releaseMs, ratio, thresholdDb, kneeDb, noiseGateDb,
+    // expanderRatio, preGainDb, postGainDb
+    val band = DynamicsProcessing.MbcBand(true, 20_000f, 5f, 200f, 3f, -30f, 6f, -90f, 1f, 0f, 6f)
+    config.setMbcBandAllChannelsTo(0, band)
+    // inUse, enabled, linkGroup, attackMs, releaseMs, ratio, thresholdDb, postGainDb
+    config.setLimiterAllChannelsTo(DynamicsProcessing.Limiter(true, true, 0, 1f, 60f, 10f, -1f, 0f))
+    return DynamicsProcessing(0, sessionId, config).apply { enabled = false }
 }
 
 /** Center frequencies come back in milliHertz. */
