@@ -58,6 +58,7 @@ object EffectsState {
     val boostMb = MutableStateFlow(0)
     val eqEnabled = MutableStateFlow(false)
     val levelerEnabled = MutableStateFlow(false)
+    val levelerStrength = MutableStateFlow(LEVELER_MEDIUM)
     val eqPreset = MutableStateFlow(EQ_PRESET_CUSTOM)
     val eqBandLevels = MutableStateFlow(ShortArray(0))
     val bandInfo = MutableStateFlow<EqBandInfo?>(null)
@@ -84,6 +85,7 @@ class AudioEffects(private val prefs: PlayerPrefs) {
         EffectsState.boostMb.value = prefs.boostMb
         EffectsState.eqEnabled.value = prefs.eqEnabled
         EffectsState.levelerEnabled.value = prefs.levelerEnabled
+        EffectsState.levelerStrength.value = prefs.levelerStrength
         EffectsState.eqPreset.value = prefs.eqPreset
         EffectsState.eqBandLevels.value = prefs.eqBandLevels
     }
@@ -97,7 +99,7 @@ class AudioEffects(private val prefs: PlayerPrefs) {
         loudness = quietly("LoudnessEnhancer(session)") { LoudnessEnhancer(newSessionId) }
         eq = quietly("Equalizer(session)") { Equalizer(0, newSessionId) }
         eq?.let { e -> readBandInfo(e)?.let { EffectsState.bandInfo.value = it } }
-        leveler = quietly("DynamicsProcessing(session)") { buildLeveler(newSessionId) }
+        leveler = quietly("DynamicsProcessing(session)") { buildLeveler(newSessionId, prefs.levelerStrength) }
         applyBoost()
         applyEq()
         applyLeveler()
@@ -133,6 +135,13 @@ class AudioEffects(private val prefs: PlayerPrefs) {
         prefs.levelerEnabled = enabled
         EffectsState.levelerEnabled.value = enabled
         applyLeveler()
+    }
+
+    fun setLevelerStrength(strength: Int) {
+        val value = strength.coerceIn(LEVELER_LIGHT, LEVELER_STRONG)
+        prefs.levelerStrength = value
+        EffectsState.levelerStrength.value = value
+        leveler?.let { d -> quietly("set leveler strength") { d.setMbcBandAllChannelsTo(0, levelerBand(value)) } }
     }
 
     /** [index] < 0 means custom (keep the stored band levels). */
@@ -219,12 +228,33 @@ class AudioEffects(private val prefs: PlayerPrefs) {
         }
 }
 
+/** Voice-leveling strengths, as stored in prefs and shown in the UI. */
+const val LEVELER_LIGHT = 0
+const val LEVELER_MEDIUM = 1
+const val LEVELER_STRONG = 2
+
 /**
- * Voice leveling: a gentle compressor that lifts quiet passages, then a limiter that caps loud
- * ones. Tuned for speech: above -30 dB the level is squeezed 3:1, +6 dB of make-up gain brings
- * the quiet parts up, and the limiter keeps anything from passing -1 dB.
+ * The compressor band for a strength. Light keeps more of the narrator's dynamics; Strong pulls
+ * nearly everything to one level. Each step lowers where squeezing starts, squeezes harder, and
+ * adds more make-up gain to lift the quiet parts.
  */
-private fun buildLeveler(sessionId: Int): DynamicsProcessing {
+private fun levelerBand(strength: Int): DynamicsProcessing.MbcBand {
+    val (ratio, thresholdDb, liftDb) =
+        when (strength) {
+            LEVELER_LIGHT -> Triple(2f, -24f, 3f)
+            LEVELER_STRONG -> Triple(5f, -38f, 10f)
+            else -> Triple(3f, -30f, 6f)
+        }
+    // enabled, cutoffHz, attackMs, releaseMs, ratio, thresholdDb, kneeDb, noiseGateDb,
+    // expanderRatio, preGainDb, postGainDb
+    return DynamicsProcessing.MbcBand(true, 20_000f, 5f, 200f, ratio, thresholdDb, 6f, -90f, 1f, 0f, liftDb)
+}
+
+/**
+ * Voice leveling: a compressor that lifts quiet passages (strength from [levelerBand]), then a
+ * limiter that keeps anything from passing -1 dB.
+ */
+private fun buildLeveler(sessionId: Int, strength: Int): DynamicsProcessing {
     val config =
         DynamicsProcessing.Config.Builder(
             DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION,
@@ -234,10 +264,7 @@ private fun buildLeveler(sessionId: Int): DynamicsProcessing {
             false, 0, // post-EQ off
             true, // limiter on
         ).build()
-    // enabled, cutoffHz, attackMs, releaseMs, ratio, thresholdDb, kneeDb, noiseGateDb,
-    // expanderRatio, preGainDb, postGainDb
-    val band = DynamicsProcessing.MbcBand(true, 20_000f, 5f, 200f, 3f, -30f, 6f, -90f, 1f, 0f, 6f)
-    config.setMbcBandAllChannelsTo(0, band)
+    config.setMbcBandAllChannelsTo(0, levelerBand(strength))
     // inUse, enabled, linkGroup, attackMs, releaseMs, ratio, thresholdDb, postGainDb
     config.setLimiterAllChannelsTo(DynamicsProcessing.Limiter(true, true, 0, 1f, 60f, 10f, -1f, 0f))
     return DynamicsProcessing(0, sessionId, config).apply { enabled = false }

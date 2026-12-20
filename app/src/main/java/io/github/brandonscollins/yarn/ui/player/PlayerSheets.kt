@@ -207,6 +207,7 @@ fun EqSheet(
     val boostMb by controller.boostMb.collectAsState()
     val eqEnabled by controller.eqEnabled.collectAsState()
     val levelerEnabled by controller.levelerEnabled.collectAsState()
+    val levelerStrength by controller.levelerStrength.collectAsState()
     val eqPreset by controller.eqPreset.collectAsState()
     val bandLevels by controller.eqBandLevels.collectAsState()
     val bandInfo by controller.eqBandInfo.collectAsState()
@@ -250,6 +251,26 @@ fun EqSheet(
                     )
                 }
                 Switch(checked = levelerEnabled, onCheckedChange = controller::setLevelerEnabled)
+            }
+
+            if (levelerEnabled) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    listOf(
+                        io.github.brandonscollins.yarn.player.LEVELER_LIGHT to "Light",
+                        io.github.brandonscollins.yarn.player.LEVELER_MEDIUM to "Medium",
+                        io.github.brandonscollins.yarn.player.LEVELER_STRONG to "Strong",
+                    ).forEach { (value, label) ->
+                        FilterChip(
+                            selected = levelerStrength == value,
+                            onClick = { controller.setLevelerStrength(value) },
+                            label = { Text(label) },
+                            shape = CircleShape,
+                        )
+                    }
+                }
             }
 
             HorizontalDivider(modifier = Modifier.padding(vertical = 20.dp))

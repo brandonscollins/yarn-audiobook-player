@@ -67,6 +67,10 @@ class PlayerPrefs(context: Context) {
         get() = prefs.getBoolean(KEY_LEVELER, false)
         set(value) = prefs.edit().putBoolean(KEY_LEVELER, value).apply()
 
+    var levelerStrength: Int
+        get() = prefs.getInt(KEY_LEVELER_STRENGTH, LEVELER_MEDIUM)
+        set(value) = prefs.edit().putInt(KEY_LEVELER_STRENGTH, value).apply()
+
     /** Index into the device's preset list, or [EQ_PRESET_CUSTOM] for [eqBandLevels]. */
     var eqPreset: Int
         get() = prefs.getInt(KEY_EQ_PRESET, EQ_PRESET_CUSTOM)
@@ -89,6 +93,7 @@ class PlayerPrefs(context: Context) {
         const val KEY_BOOST_MB = "boost_mb"
         const val KEY_EQ_ENABLED = "eq_enabled"
         const val KEY_LEVELER = "leveler_enabled"
+        const val KEY_LEVELER_STRENGTH = "leveler_strength"
         const val KEY_EQ_PRESET = "eq_preset"
         const val KEY_EQ_BANDS = "eq_band_levels"
     }

@@ -111,6 +111,7 @@ class PlayerController(
     val boostMb: StateFlow<Int> = EffectsState.boostMb
     val eqEnabled: StateFlow<Boolean> = EffectsState.eqEnabled
     val levelerEnabled: StateFlow<Boolean> = EffectsState.levelerEnabled
+    val levelerStrength: StateFlow<Int> = EffectsState.levelerStrength
     val eqPreset: StateFlow<Int> = EffectsState.eqPreset
     val eqBandLevels: StateFlow<ShortArray> = EffectsState.eqBandLevels
 
@@ -328,6 +329,9 @@ class PlayerController(
 
     fun setLevelerEnabled(enabled: Boolean) =
         send(COMMAND_SET_LEVELER, bundleOf(KEY_LEVELER to enabled))
+
+    fun setLevelerStrength(strength: Int) =
+        send(COMMAND_SET_LEVELER_STRENGTH, bundleOf(KEY_LEVELER_STRENGTH to strength))
 
     /** Device preset by index into [EqBandInfo.presetNames], or [EQ_PRESET_CUSTOM]. */
     fun setEqPreset(index: Int) = send(COMMAND_SET_EQ_PRESET, bundleOf(KEY_EQ_PRESET to index))

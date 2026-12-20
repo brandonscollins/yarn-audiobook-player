@@ -64,11 +64,13 @@ const val SLEEP_END_OF_CHAPTER = -1L
 const val COMMAND_SET_BOOST = "yarn.SET_BOOST"
 const val COMMAND_SET_EQ_ENABLED = "yarn.SET_EQ_ENABLED"
 const val COMMAND_SET_LEVELER = "yarn.SET_LEVELER"
+const val COMMAND_SET_LEVELER_STRENGTH = "yarn.SET_LEVELER_STRENGTH"
 const val COMMAND_SET_EQ_PRESET = "yarn.SET_EQ_PRESET"
 const val COMMAND_SET_EQ_BAND = "yarn.SET_EQ_BAND"
 const val KEY_BOOST_MB = "yarn.boostMb"
 const val KEY_EQ_ENABLED = "yarn.eqEnabled"
 const val KEY_LEVELER = "yarn.leveler"
+const val KEY_LEVELER_STRENGTH = "yarn.levelerStrength"
 const val KEY_EQ_PRESET = "yarn.eqPreset"
 const val KEY_EQ_BAND = "yarn.eqBand"
 const val KEY_EQ_BAND_LEVEL_MB = "yarn.eqBandLevelMb"
@@ -617,6 +619,7 @@ class PlaybackService : MediaLibraryService() {
                         .add(SessionCommand(COMMAND_SET_BOOST, Bundle.EMPTY))
                         .add(SessionCommand(COMMAND_SET_EQ_ENABLED, Bundle.EMPTY))
                         .add(SessionCommand(COMMAND_SET_LEVELER, Bundle.EMPTY))
+                        .add(SessionCommand(COMMAND_SET_LEVELER_STRENGTH, Bundle.EMPTY))
                         .add(SessionCommand(COMMAND_SET_EQ_PRESET, Bundle.EMPTY))
                         .add(SessionCommand(COMMAND_SET_EQ_BAND, Bundle.EMPTY))
                         .add(SessionCommand(COMMAND_RETRY_STREAM, Bundle.EMPTY))
@@ -656,6 +659,10 @@ class PlaybackService : MediaLibraryService() {
                 }
                 COMMAND_SET_LEVELER -> {
                     effects.setLevelerEnabled(args.getBoolean(KEY_LEVELER))
+                    Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+                }
+                COMMAND_SET_LEVELER_STRENGTH -> {
+                    effects.setLevelerStrength(args.getInt(KEY_LEVELER_STRENGTH, LEVELER_MEDIUM))
                     Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
                 }
                 COMMAND_SET_EQ_PRESET -> {
