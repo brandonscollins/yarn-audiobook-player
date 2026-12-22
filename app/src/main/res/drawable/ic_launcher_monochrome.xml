@@ -1,26 +1,30 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Brasco folded-ribbon app icon (locked 2026-12-20). Generated from OneDrive Design/App icons; edit the SVG there, not this file. -->
+<!-- Brasco folded-ribbon app icon (updated 2026-12-22: full-width thread). Generated from OneDrive Design/App icons; edit the SVG there, not this file. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
   <group>
-    <clip-path android:pathData="M42.497,39.403 L63.422,39.403 L63.422,68.597 L42.497,68.597Z"/>
-    <path android:fillColor="#FFFFFF" android:pathData="M41.484,28.266 L63.422,34.147 L63.422,37.690 L41.484,31.809Z"/>
-    <path android:fillColor="#FFFFFF" android:pathData="M41.484,33.159 L63.422,39.040 L63.422,42.584 L41.484,36.703Z"/>
-    <path android:fillColor="#FFFFFF" android:pathData="M41.484,38.053 L63.422,43.934 L63.422,47.478 L41.484,41.597Z"/>
-    <path android:fillColor="#FFFFFF" android:pathData="M41.484,42.947 L63.422,48.828 L63.422,52.372 L41.484,46.491Z"/>
-    <path android:fillColor="#FFFFFF" android:pathData="M41.484,47.841 L63.422,53.722 L63.422,57.265 L41.484,51.384Z"/>
-    <path android:fillColor="#FFFFFF" android:pathData="M41.484,57.628 L63.422,63.509 L63.422,67.053 L41.484,61.172Z"/>
-    <path android:fillColor="#FFFFFF" android:pathData="M41.484,62.522 L63.422,68.403 L63.422,71.947 L41.484,66.066Z"/>
-    <path android:fillColor="#FFFFFF" android:pathData="M41.484,67.416 L63.422,73.297 L63.422,76.840 L41.484,70.959Z"/>
+    <clip-path android:pathData="M40.500,38.391 L62.438,38.391 L62.438,69.609 L40.500,69.609Z"/>
+    <path android:fillColor="#FFFFFF" android:pathData="M40.500,25.324 L62.438,31.202 L62.438,38.190 L40.500,32.312Z"/>
   </group>
-  <path android:fillColor="#FFFFFF" android:pathData="M41.484,31.641 L66.797,31.641 L70.678,38.391 L41.484,38.391Z"/>
-  <path android:fillColor="#FFFFFF" android:pathData="M41.484,31.641 L45.366,38.391 L41.484,38.391Z"/>
-  <path android:fillColor="#FFFFFF" android:pathData="M41.484,69.609 L70.678,69.609 L66.797,76.351 L41.484,76.351Z"/>
-  <path android:fillColor="#FFFFFF" android:pathData="M41.484,76.351 L41.484,69.609 L45.366,69.609Z"/>
   <group>
-    <clip-path android:pathData="M42.497,39.403 L93.122,39.403 L93.122,74.841 L42.497,74.841Z"/>
-    <path android:fillColor="#FFFFFF" android:pathData="M42.497,53.006 L77.365,62.350 L74.477,63.348 L76.479,65.657 L42.497,56.549Z"/>
+    <clip-path android:pathData="M40.500,38.391 L62.438,38.391 L62.438,69.609 L40.500,69.609Z"/>
+    <path android:fillColor="#FFFFFF" android:pathData="M40.500,33.493 L62.438,39.371 L62.438,46.359 L40.500,40.481Z"/>
   </group>
-  <path android:fillColor="#FFFFFF" android:pathData="M33.047,40.078 L41.484,31.641 L41.484,76.351 L33.047,67.913Z"/>
+  <group>
+    <clip-path android:pathData="M40.500,38.391 L62.438,38.391 L62.438,69.609 L40.500,69.609Z"/>
+    <path android:fillColor="#FFFFFF" android:pathData="M40.500,41.663 L62.438,47.541 L62.438,54.529 L40.500,48.651Z"/>
+  </group>
+  <group>
+    <clip-path android:pathData="M40.500,38.391 L62.438,38.391 L62.438,69.609 L40.500,69.609Z"/>
+    <path android:fillColor="#FFFFFF" android:pathData="M40.500,58.001 L62.438,63.879 L62.438,70.867 L40.500,64.989Z"/>
+  </group>
+  <group>
+    <clip-path android:pathData="M40.500,38.391 L62.438,38.391 L62.438,69.609 L40.500,69.609Z"/>
+    <path android:fillColor="#FFFFFF" android:pathData="M40.500,66.171 L62.438,72.049 L62.438,79.037 L40.500,73.159Z"/>
+  </group>
+  <path android:fillColor="#FFFFFF" android:pathData="M40.500,31.641 L65.813,31.641 L69.694,38.391 L40.500,38.391Z"/>
+  <path android:fillColor="#FFFFFF" android:pathData="M40.500,69.609 L69.694,69.609 L65.813,76.351 L40.500,76.351Z"/>
+  <path android:fillColor="#FFFFFF" android:pathData="M40.500,49.832 L75.938,59.327 L72.211,61.823 L74.190,65.847 L40.500,56.820Z"/>
+  <path android:fillColor="#FFFFFF" android:pathData="M32.063,40.078 L40.500,31.641 L40.500,76.351 L32.063,67.913Z"/>
 </vector>
